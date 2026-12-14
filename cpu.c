@@ -1,6 +1,6 @@
 #include "cpu_common.h"
-
 // 1. 取指。六个函数共用同一个 CPU 结构体，cpu->pc 表示本轮要读指令的地址。
+// 主要变量：读 pc、memory[]，得到 icode、ifun、rA、rB、valC、valP，停机或出错时更新 stat。
 void fetch(CPU *cpu)
 {
     // 从 PC 取一个字节。越界时 read_mem 返回 0 并设 ADR，先检查状态，避免把 0 当作 halt。
@@ -49,8 +49,8 @@ void fetch(CPU *cpu)
         cpu->valP += 8;
     }
 }
-
 // 2. 译码。根据编号读寄存器，同时补出汇编里没写出的隐含操作数。
+// 主要变量：按 icode、rA、rB 读 reg[]，栈指令还读 reg[RSP]，得到 valA、valB。
 void decode(CPU *cpu)
 {
     // rA、rB 是编号，valA、valB 是其中的值。以最后一轮 subq 为例，reg[9]=1，reg[6]=1。
@@ -69,8 +69,8 @@ void decode(CPU *cpu)
         break;
     }
 }
-
 // 3. 执行。valE 暂存计算结果，它可以是一个数、内存地址或新栈顶。
+// 主要变量：根据 icode、ifun 和 valA、valB、valC 算 valE，按需读取或更新 zf、sf、of，判断条件得到 cnd。
 void execute(CPU *cpu)
 {
     // 无符号运算只保留低 64 位，符合机器的回绕规则。是否发生有符号溢出另看 OF。
@@ -125,8 +125,8 @@ void execute(CPU *cpu)
         break;
     }
 }
-
 // 4. 访存。read_mem 和 write_mem 检查访问范围，越界时设 ADR，读返回 0，写入被拦截。
+// 主要变量：按 icode 选地址 valE 或 valA，向 memory[] 写 valA 或 valP，或读到 valM，越界时更新 stat。
 void memory_stage(CPU *cpu)
 {
     switch (cpu->icode) {
@@ -148,8 +148,8 @@ void memory_stage(CPU *cpu)
         break;
     }
 }
-
 // 5. 写回。把本条指令产生的值写进寄存器。主循环规定访存出错后仍执行这一步，随后跳过更新 PC。
+// 主要变量：根据 icode、cnd，把 valE 或 valM 写入 reg[rB]、reg[rA] 或 reg[RSP]。
 void write_back(CPU *cpu)
 {
     switch (cpu->icode) {
@@ -174,8 +174,8 @@ void write_back(CPU *cpu)
         break;
     }
 }
-
 // 6. 更新 PC。每轮选一个地址，下一轮 fetch 从那里读指令。
+// 主要变量：根据 icode 和 cnd，从 valM、valC、valP 中选一个写入 pc。
 void update_pc(CPU *cpu)
 {
     if (cpu->icode == I_RET)
